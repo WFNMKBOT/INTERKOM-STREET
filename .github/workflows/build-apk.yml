@@ -14,16 +14,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build Hybrid WebView + Audio Engine
+      - name: Build Hybrid WebView + Group Presence Engine
         run: |
           mkdir -p app/src/main/assets
           mkdir -p app/src/main/java/com/wfn/interkomstreet
-
           cp index.html app/src/main/assets/index.html
 
-          python3 - << 'PY'
-          with open("app/src/main/AndroidManifest.xml", "w") as f:
-              f.write("""<?xml version="1.0" encoding="utf-8"?>
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -60,10 +58,11 @@ jobs:
                       android:exported="false"
                       android:foregroundServiceType="microphone" />
               </application>
-          </manifest>""")
+          </manifest>
+          EOF
 
-          with open("app/src/main/java/com/wfn/interkomstreet/IntercomService.kt", "w") as f:
-              f.write("""package com.wfn.interkomstreet
+          cat << 'EOF' > app/src/main/java/com/wfn/interkomstreet/IntercomService.kt
+          package com.wfn.interkomstreet
 
           import android.app.*
           import android.content.Context
@@ -77,6 +76,7 @@ jobs:
           import android.os.PowerManager
           import androidx.core.app.NotificationCompat
           import java.net.*
+          import java.util.concurrent.ConcurrentHashMap
           import kotlin.concurrent.thread
 
           class IntercomService : Service() {
@@ -86,7 +86,10 @@ jobs:
                   var isRunning = false
                   var isMuted = false
                   var voxThreshold = 500
+                  var maxUsers = 4
+                  val activePeers = ConcurrentHashMap<String, Pair<String, Long>>()
               }
+
               private var socket: DatagramSocket? = null
               private var wakeLock: PowerManager.WakeLock? = null
               private var multicastLock: WifiManager.MulticastLock? = null
@@ -125,12 +128,31 @@ jobs:
 
               private fun startIntercomThreads() {
                   isRunning = true
+                  activePeers.clear()
+                  val myDeviceName = Build.MODEL.take(14) + " (Saya)"
+
                   val minBufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                   socket = DatagramSocket(null).apply {
                       reuseAddress = true
                       broadcast = true
                       bind(InetSocketAddress(PORT))
                   }
+
+                  thread(start = true) {
+                      while (isRunning) {
+                          try {
+                              activePeers["SELF"] = Pair(myDeviceName, System.currentTimeMillis())
+                              val pingMsg = ("PING:" + Build.MODEL.take(16)).toByteArray()
+                              socket?.send(DatagramPacket(pingMsg, pingMsg.size, getBroadcastAddress(), PORT))
+
+                              val now = System.currentTimeMillis()
+                              activePeers.entries.removeIf { (now - it.value.second) > 3500 }
+                          } catch (_: Exception) {}
+                          Thread.sleep(1000)
+                      }
+                      activePeers.clear()
+                  }
+
                   thread(start = true) {
                       val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufSize)
                       if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(recorder.audioSessionId)?.enabled = true
@@ -148,6 +170,7 @@ jobs:
                       recorder.stop()
                       recorder.release()
                   }
+
                   thread(start = true) {
                       val player = AudioTrack(
                           AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
@@ -161,8 +184,19 @@ jobs:
                           try {
                               val packet = DatagramPacket(recvBuffer, recvBuffer.size)
                               socket?.receive(packet)
-                              if (!localIps.contains(packet.address.hostAddress)) {
-                                  player.write(packet.data, 0, packet.length)
+                              val senderIp = packet.address.hostAddress ?: continue
+                              if (localIps.contains(senderIp)) continue
+
+                              val prefix = String(packet.data, 0, minOf(packet.length, 5))
+                              if (prefix == "PING:") {
+                                  val peerName = String(packet.data, 5, packet.length - 5)
+                                  if (activePeers.containsKey(senderIp) || activePeers.size < maxUsers) {
+                                      activePeers[senderIp] = Pair(peerName, System.currentTimeMillis())
+                                  }
+                              } else {
+                                  if (activePeers.containsKey(senderIp) || activePeers.size < maxUsers) {
+                                      player.write(packet.data, 0, packet.length)
+                                  }
                               }
                           } catch (_: Exception) {}
                       }
@@ -206,6 +240,7 @@ jobs:
 
               override fun onDestroy() {
                   isRunning = false
+                  activePeers.clear()
                   socket?.close()
                   audioManager?.stopBluetoothSco()
                   audioManager?.isBluetoothScoOn = false
@@ -216,10 +251,11 @@ jobs:
               }
 
               override fun onBind(intent: Intent?): IBinder? = null
-          }""")
+          }
+          EOF
 
-          with open("app/src/main/java/com/wfn/interkomstreet/MainActivity.kt", "w") as f:
-              f.write("""package com.wfn.interkomstreet
+          cat << 'EOF' > app/src/main/java/com/wfn/interkomstreet/MainActivity.kt
+          package com.wfn.interkomstreet
 
           import android.Manifest
           import android.annotation.SuppressLint
@@ -236,6 +272,7 @@ jobs:
           import androidx.appcompat.app.AppCompatActivity
           import androidx.core.app.ActivityCompat
           import androidx.core.content.ContextCompat
+          import org.json.JSONArray
 
           class MainActivity : AppCompatActivity() {
 
@@ -288,6 +325,19 @@ jobs:
                   }
 
                   @JavascriptInterface
+                  fun setMaxUsers(num: Int) {
+                      IntercomService.maxUsers = num
+                  }
+
+                  @JavascriptInterface
+                  fun getActivePeers(): String {
+                      val arr = JSONArray()
+                      val list = IntercomService.activePeers.values.map { it.first }.take(IntercomService.maxUsers)
+                      for (name in list) arr.put(name)
+                      return arr.toString()
+                  }
+
+                  @JavascriptInterface
                   fun getAudioRoute(): String {
                       val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                       val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -315,8 +365,8 @@ jobs:
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) perms.add(Manifest.permission.POST_NOTIFICATIONS)
                   ActivityCompat.requestPermissions(this, perms.toTypedArray(), 101)
               }
-          }""")
-          PY
+          }
+          EOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
