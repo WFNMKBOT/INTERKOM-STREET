@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>INTERKOM STREET</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
+    body {
+      margin: 0; padding: 24px; background: #0f1115; color: #ffffff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; text-align: center;
+    }
+    .brand { font-size: 26px; font-weight: 800; letter-spacing: 2px; margin-bottom: 6px; color: #00e676; }
+    .sub { font-size: 13px; color: #8b949e; margin-bottom: 24px; }
+    .badge {
+      padding: 8px 18px; border-radius: 99px; font-weight: 700; font-size: 14px;
+      background: #2b1619; color: #ff5252; border: 1px solid #ff5252; margin-bottom: 12px;
+    }
+    .badge.live { background: #0d2b1d; color: #00e676; border-color: #00e676; }
+    .route { font-size: 13px; color: #a0aab5; margin-bottom: 28px; }
+    .btn-main {
+      width: 100%; max-width: 340px; height: 84px; border: none; border-radius: 18px;
+      font-size: 18px; font-weight: 800; color: #fff; background: #00c853;
+      box-shadow: 0 8px 24px rgba(0, 200, 83, 0.3); cursor: pointer; margin-bottom: 20px;
+    }
+    .btn-main.active { background: #d50000; box-shadow: 0 8px 24px rgba(213, 0, 0, 0.35); }
+    .card {
+      width: 100%; max-width: 340px; background: #161b22; border: 1px solid #30363d;
+      border-radius: 16px; padding: 16px; margin-bottom: 18px; text-align: left;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; }
+    input[type="range"] { width: 100%; margin-top: 10px; accent-color: #00e676; }
+    .hint { max-width: 340px; font-size: 12px; color: #7d8590; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+  <div class="brand">INTERKOM STREET</div>
+  <div class="sub">WFN OFFLINE GROUP INTERCOM (3–4 RIDERS)</div>
+
+  <div id="statusBadge" class="badge">STATUS: OFFLINE</div>
+  <div id="audioRoute" class="route">Audio: Speaker / Headset Kabel</div>
+
+  <button id="btnToggle" class="btn-main" onclick="toggleIntercom()">NYALAKAN INTERKOM</button>
+
+  <div class="card">
+    <div class="row">
+      <span style="font-weight: 600;">Mute Mikrofon Saya</span>
+      <input type="checkbox" id="chkMute" onchange="toggleMute()" style="width:22px; height:22px; accent-color:#ff5252;">
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span style="font-size: 14px; color: #c9d1d9;">Filter Angin (VOX)</span>
+      <strong id="voxVal" style="color: #00e676;">500</strong>
+    </div>
+    <input type="range" id="voxSlider" min="100" max="2500" value="500" oninput="changeVox(this.value)">
+  </div>
+
+  <div class="hint">
+    • 1 HP nyalakan Hotspot 2.4GHz (tanpa kuota).<br>
+    • HP lain konek ke Wi-Fi tersebut, lalu tekan NYALAKAN.<br>
+    • Ngobrol langsung tanpa pencet tombol (Hands-Free).
+  </div>
+
+  <script>
+    let active = false;
+
+    function toggleIntercom() {
+      if (typeof Intercom === 'undefined') return;
+      if (!active) {
+        Intercom.start();
+        active = true;
+      } else {
+        Intercom.stop();
+        active = false;
+      }
+      refreshUI();
+    }
+
+    function toggleMute() {
+      if (typeof Intercom !== 'undefined') {
+        Intercom.setMute(document.getElementById('chkMute').checked);
+      }
+    }
+
+    function changeVox(val) {
+      document.getElementById('voxVal').innerText = val;
+      if (typeof Intercom !== 'undefined') {
+        Intercom.setVox(parseInt(val));
+      }
+    }
+
+    function refreshUI() {
+      const badge = document.getElementById('statusBadge');
+      const btn = document.getElementById('btnToggle');
+      if (typeof Intercom !== 'undefined') {
+        active = Intercom.isRunning();
+        document.getElementById('audioRoute').innerText = Intercom.getAudioRoute();
+      }
+      if (active) {
+        badge.innerText = 'STATUS: TERHUBUNG (LIVE)';
+        badge.classList.add('live');
+        btn.innerText = 'MATIKAN INTERKOM';
+        btn.classList.add('active');
+      } else {
+        badge.innerText = 'STATUS: OFFLINE';
+        badge.classList.remove('live');
+        btn.innerText = 'NYALAKAN INTERKOM';
+        btn.classList.remove('active');
+      }
+    }
+
+    setInterval(refreshUI, 1500);
+  </script>
+</body>
+</html>
