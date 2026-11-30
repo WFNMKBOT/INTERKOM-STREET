@@ -14,20 +14,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Auto-Fix Project Structure & Launcher
+      - name: Generate Complete App Source Files
         run: |
           mkdir -p app/src/main/java/com/wfn/interkomstreet
           mkdir -p app/src/main/res/layout
 
-          # Pindahkan jika file masih nyasar di folder lain
-          find . -name "MainActivity.kt" -not -path "./app/src/main/java/com/wfn/interkomstreet/*" -exec mv {} app/src/main/java/com/wfn/interkomstreet/MainActivity.kt \;
-          find . -name "IntercomService.kt" -not -path "./app/src/main/java/com/wfn/interkomstreet/*" -exec mv {} app/src/main/java/com/wfn/interkomstreet/IntercomService.kt \;
-          find . -name "activity_main.xml" -not -path "./app/src/main/res/layout/*" -exec mv {} app/src/main/res/layout/activity_main.xml \;
-
-          # Pastikan package name di Kotlin benar
-          sed -i 's/package com.wfn.intercom$/package com.wfn.interkomstreet/g' app/src/main/java/com/wfn/interkomstreet/*.kt
-
-          # Tulis ulang AndroidManifest.xml yang valid dengan LAUNCHER ikon
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -67,6 +58,431 @@ jobs:
                       android:foregroundServiceType="microphone" />
               </application>
           </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:gravity="center"
+              android:padding="24dp"
+              android:background="#121212">
+
+              <TextView
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="INTERKOM STREET"
+                  android:textColor="#FFFFFF"
+                  android:textSize="26sp"
+                  android:textStyle="bold"
+                  android:letterSpacing="0.08"
+                  android:layout_marginBottom="8dp" />
+
+              <TextView
+                  android:id="@+id/tvStatus"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="STATUS: OFFLINE"
+                  android:textColor="#FF5252"
+                  android:textSize="18sp"
+                  android:textStyle="bold"
+                  android:layout_marginBottom="8dp" />
+
+              <TextView
+                  android:id="@+id/tvAudioRoute"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="Audio: Speaker / Headset Kabel"
+                  android:textColor="#BBBBBB"
+                  android:textSize="14sp"
+                  android:layout_marginBottom="28dp" />
+
+              <Button
+                  android:id="@+id/btnToggle"
+                  android:layout_width="match_parent"
+                  android:layout_height="80dp"
+                  android:text="NYALAKAN INTERKOM"
+                  android:textSize="18sp"
+                  android:textStyle="bold"
+                  android:backgroundTint="#00C853"
+                  android:textColor="#FFFFFF"
+                  android:layout_marginBottom="20dp" />
+
+              <Switch
+                  android:id="@+id/switchMute"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="MUTE MIKROFON SAYA   "
+                  android:textColor="#FFFFFF"
+                  android:textSize="16sp"
+                  android:layout_marginBottom="24dp" />
+
+              <TextView
+                  android:id="@+id/tvVoxLabel"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:text="Filter Angin / VOX Threshold: 500"
+                  android:textColor="#CCCCCC"
+                  android:textSize="14sp"
+                  android:layout_marginBottom="6dp" />
+
+              <SeekBar
+                  android:id="@+id/seekVox"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:max="2500"
+                  android:progress="500"
+                  android:layout_marginBottom="24dp" />
+
+              <TextView
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:text="Mode Hands-Free (Tanpa Pencet Tombol):\n• 1 HP nyalakan Hotspot 2.4GHz (tanpa kuota).\n• HP lain (3-4 orang) konek ke Wi-Fi tersebut.\n• Geser Filter Angin ke kanan jika dipakai ngebut naik motor."
+                  android:textColor="#888888"
+                  android:textSize="13sp"
+                  android:lineSpacingExtra="4dp" />
+          </LinearLayout>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/wfn/interkomstreet/IntercomService.kt
+          package com.wfn.interkomstreet
+
+          import android.app.*
+          import android.content.Context
+          import android.content.Intent
+          import android.media.*
+          import android.media.audiofx.AcousticEchoCanceler
+          import android.media.audiofx.NoiseSuppressor
+          import android.net.wifi.WifiManager
+          import android.os.Build
+          import android.os.IBinder
+          import android.os.PowerManager
+          import androidx.core.app.NotificationCompat
+          import java.net.*
+          import kotlin.concurrent.thread
+
+          class IntercomService : Service() {
+
+              companion object {
+                  const val PORT = 50005
+                  const val SAMPLE_RATE = 16000
+                  var isRunning = false
+                  var isMuted = false
+                  var voxThreshold = 500
+              }
+
+              private var socket: DatagramSocket? = null
+              private var wakeLock: PowerManager.WakeLock? = null
+              private var multicastLock: WifiManager.MulticastLock? = null
+              private var audioManager: AudioManager? = null
+
+              override fun onCreate() {
+                  super.onCreate()
+                  createNotificationChannel()
+                  val notification = NotificationCompat.Builder(this, "interkom_street_channel")
+                      .setContentTitle("INTERKOM STREET Aktif")
+                      .setContentText("Saluran grup lokal menyala (Hands-Free)...")
+                      .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                      .build()
+                  startForeground(1, notification)
+
+                  val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                  wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "InterkomStreet::WakeLock")
+                  wakeLock?.acquire(10 * 60 * 60 * 1000L)
+
+                  val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                  multicastLock = wm.createMulticastLock("InterkomStreet::MulticastLock")
+                  multicastLock?.setReferenceCounted(true)
+                  multicastLock?.acquire()
+
+                  setupAudioRouting()
+                  startIntercomThreads()
+              }
+
+              private fun setupAudioRouting() {
+                  audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                  audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+                  if (audioManager?.isBluetoothScoAvailableOffCall == true) {
+                      audioManager?.startBluetoothSco()
+                      audioManager?.isBluetoothScoOn = true
+                  }
+              }
+
+              private fun startIntercomThreads() {
+                  isRunning = true
+                  val minBufSize = AudioRecord.getMinBufferSize(
+                      SAMPLE_RATE,
+                      AudioFormat.CHANNEL_IN_MONO,
+                      AudioFormat.ENCODING_PCM_16BIT
+                  )
+
+                  socket = DatagramSocket(null).apply {
+                      reuseAddress = true
+                      broadcast = true
+                      bind(InetSocketAddress(PORT))
+                  }
+
+                  thread(start = true) {
+                      val recorder = AudioRecord(
+                          MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                          SAMPLE_RATE,
+                          AudioFormat.CHANNEL_IN_MONO,
+                          AudioFormat.ENCODING_PCM_16BIT,
+                          minBufSize
+                      )
+
+                      if (AcousticEchoCanceler.isAvailable()) {
+                          AcousticEchoCanceler.create(recorder.audioSessionId)?.enabled = true
+                      }
+                      if (NoiseSuppressor.isAvailable()) {
+                          NoiseSuppressor.create(recorder.audioSessionId)?.enabled = true
+                      }
+
+                      val buffer = ByteArray(1024)
+                      recorder.startRecording()
+
+                      while (isRunning) {
+                          val read = recorder.read(buffer, 0, buffer.size)
+                          if (read > 0 && !isMuted) {
+                              if (hasVoiceActivity(buffer, read)) {
+                                  try {
+                                      val broadcastAddr = getBroadcastAddress()
+                                      val packet = DatagramPacket(buffer, read, broadcastAddr, PORT)
+                                      socket?.send(packet)
+                                  } catch (_: Exception) {}
+                              }
+                          }
+                      }
+                      recorder.stop()
+                      recorder.release()
+                  }
+
+                  thread(start = true) {
+                      val player = AudioTrack(
+                          AudioAttributes.Builder()
+                              .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                              .build(),
+                          AudioFormat.Builder()
+                              .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                              .setSampleRate(SAMPLE_RATE)
+                              .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                              .build(),
+                          minBufSize,
+                          AudioTrack.MODE_STREAM,
+                          AudioManager.AUDIO_SESSION_ID_GENERATE
+                      )
+                      player.play()
+
+                      val recvBuffer = ByteArray(1024)
+                      val localIps = getLocalIpAddresses()
+
+                      while (isRunning) {
+                          try {
+                              val packet = DatagramPacket(recvBuffer, recvBuffer.size)
+                              socket?.receive(packet)
+                              if (!localIps.contains(packet.address.hostAddress)) {
+                                  player.write(packet.data, 0, packet.length)
+                              }
+                          } catch (_: Exception) {}
+                      }
+                      player.stop()
+                      player.release()
+                  }
+              }
+
+              private fun hasVoiceActivity(buffer: ByteArray, length: Int): Boolean {
+                  var sum = 0L
+                  for (i in 0 until length step 2) {
+                      val sample = ((buffer[i + 1].toInt() shl 8) or (buffer[i].toInt() and 0xFF)).toShort()
+                      sum += kotlin.math.abs(sample.toInt())
+                  }
+                  val avg = sum / (length / 2)
+                  return avg > voxThreshold
+              }
+
+              private fun getBroadcastAddress(): InetAddress {
+                  val interfaces = NetworkInterface.getNetworkInterfaces()
+                  while (interfaces.hasMoreElements()) {
+                      val networkInterface = interfaces.nextElement()
+                      if (networkInterface.isLoopback || !networkInterface.isUp) continue
+                      for (address in networkInterface.interfaceAddresses) {
+                          val broadcast = address.broadcast
+                          if (broadcast != null) return broadcast
+                      }
+                  }
+                  return InetAddress.getByName("255.255.255.255")
+              }
+
+              private fun getLocalIpAddresses(): Set<String> {
+                  val ips = mutableSetOf<String>()
+                  val interfaces = NetworkInterface.getNetworkInterfaces()
+                  while (interfaces.hasMoreElements()) {
+                      val ni = interfaces.nextElement()
+                      val addresses = ni.inetAddresses
+                      while (addresses.hasMoreElements()) {
+                          addresses.nextElement().hostAddress?.let { ips.add(it) }
+                      }
+                  }
+                  return ips
+              }
+
+              override fun onDestroy() {
+                  isRunning = false
+                  socket?.close()
+                  audioManager?.stopBluetoothSco()
+                  audioManager?.isBluetoothScoOn = false
+                  audioManager?.mode = AudioManager.MODE_NORMAL
+                  if (multicastLock?.isHeld == true) multicastLock?.release()
+                  if (wakeLock?.isHeld == true) wakeLock?.release()
+                  super.onDestroy()
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              private fun createNotificationChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val channel = NotificationChannel(
+                          "interkom_street_channel",
+                          "INTERKOM STREET Service",
+                          NotificationManager.IMPORTANCE_LOW
+                      )
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/wfn/interkomstreet/MainActivity.kt
+          package com.wfn.interkomstreet
+
+          import android.Manifest
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Color
+          import android.media.AudioDeviceInfo
+          import android.media.AudioManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.widget.Button
+          import android.widget.SeekBar
+          import android.widget.Switch
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var tvStatus: TextView
+              private lateinit var tvAudioRoute: TextView
+              private lateinit var btnToggle: Button
+              private lateinit var switchMute: Switch
+              private lateinit var tvVoxLabel: TextView
+              private lateinit var seekVox: SeekBar
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  tvStatus = findViewById(R.id.tvStatus)
+                  tvAudioRoute = findViewById(R.id.tvAudioRoute)
+                  btnToggle = findViewById(R.id.btnToggle)
+                  switchMute = findViewById(R.id.switchMute)
+                  tvVoxLabel = findViewById(R.id.tvVoxLabel)
+                  seekVox = findViewById(R.id.seekVox)
+
+                  requestPermissionsIfNeeded()
+                  updateUI()
+
+                  btnToggle.setOnClickListener {
+                      if (!hasPermissions()) {
+                          requestPermissionsIfNeeded()
+                          return@setOnClickListener
+                      }
+
+                      val intent = Intent(this, IntercomService::class.java)
+                      if (IntercomService.isRunning) {
+                          stopService(intent)
+                          IntercomService.isRunning = false
+                      } else {
+                          ContextCompat.startForegroundService(this, intent)
+                          IntercomService.isRunning = true
+                      }
+                      updateUI()
+                  }
+
+                  switchMute.setOnCheckedChangeListener { _, isChecked ->
+                      IntercomService.isMuted = isChecked
+                  }
+
+                  seekVox.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                      override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                          val threshold = if (progress < 100) 100 else progress
+                          IntercomService.voxThreshold = threshold
+                          tvVoxLabel.text = "Filter Angin / VOX Threshold: $threshold"
+                      }
+                      override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                      override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                  })
+              }
+
+              private fun updateUI() {
+                  if (IntercomService.isRunning) {
+                      tvStatus.text = "STATUS: TERHUBUNG (LIVE)"
+                      tvStatus.setTextColor(Color.parseColor("#00E676"))
+                      btnToggle.text = "MATIKAN INTERKOM"
+                      btnToggle.setBackgroundColor(Color.parseColor("#D50000"))
+                  } else {
+                      tvStatus.text = "STATUS: OFFLINE"
+                      tvStatus.setTextColor(Color.parseColor("#FF5252"))
+                      btnToggle.text = "NYALAKAN INTERKOM"
+                      btnToggle.setBackgroundColor(Color.parseColor("#00C853"))
+                  }
+
+                  val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                  val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                  val hasBt = devices.any {
+                      it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                  }
+                  val hasWired = devices.any {
+                      it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+                  }
+
+                  tvAudioRoute.text = when {
+                      hasBt -> "Audio: Headset Bluetooth Terdeteksi"
+                      hasWired -> "Audio: Headset Kabel Terdeteksi"
+                      else -> "Audio: Speaker / Mic HP Bawaan"
+                  }
+              }
+
+              private fun hasPermissions(): Boolean {
+                  val mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                  val bt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                  } else true
+                  return mic && bt
+              }
+
+              private fun requestPermissionsIfNeeded() {
+                  val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                  }
+                  ActivityCompat.requestPermissions(this, perms.toTypedArray(), 101)
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  updateUI()
+              }
+          }
           EOF
 
       - name: Set up JDK 17
