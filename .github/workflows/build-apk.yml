@@ -14,125 +14,54 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Write Valid Manifest & Kotlin Source
+      - name: Build Hybrid WebView + Audio Engine
         run: |
+          mkdir -p app/src/main/assets
           mkdir -p app/src/main/java/com/wfn/interkomstreet
-          mkdir -p app/src/main/res/layout
 
-          printf '%s\n' \
-          '<?xml version="1.0" encoding="utf-8"?>' \
-          '<manifest xmlns:android="http://schemas.android.com/apk/res/android">' \
-          '    <uses-permission android:name="android.permission.RECORD_AUDIO" />' \
-          '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' \
-          '    <uses-permission android:name="android.permission.BLUETOOTH" />' \
-          '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />' \
-          '    <uses-permission android:name="android.permission.INTERNET" />' \
-          '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' \
-          '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />' \
-          '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />' \
-          '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />' \
-          '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />' \
-          '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' \
-          '    <uses-permission android:name="android.permission.WAKE_LOCK" />' \
-          '    <application' \
-          '        android:allowBackup="true"' \
-          '        android:icon="@android:drawable/ic_btn_speak_now"' \
-          '        android:label="INTERKOM STREET"' \
-          '        android:theme="@style/Theme.MaterialComponents.DayNight.DarkActionBar">' \
-          '        <activity' \
-          '            android:name="com.wfn.interkomstreet.MainActivity"' \
-          '            android:exported="true"' \
-          '            android:screenOrientation="portrait">' \
-          '            <intent-filter>' \
-          '                <action android:name="android.intent.action.MAIN" />' \
-          '                <category android:name="android.intent.category.CATEGORY_LAUNCHER" />' \
-          '            </intent-filter>' \
-          '        </activity>' \
-          '        <service' \
-          '            android:name="com.wfn.interkomstreet.IntercomService"' \
-          '            android:enabled="true"' \
-          '            android:exported="false"' \
-          '            android:foregroundServiceType="microphone" />' \
-          '    </application>' \
-          '</manifest>' > app/src/main/AndroidManifest.xml
-
-          printf '%s\n' \
-          '<?xml version="1.0" encoding="utf-8"?>' \
-          '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"' \
-          '    android:layout_width="match_parent"' \
-          '    android:layout_height="match_parent"' \
-          '    android:orientation="vertical"' \
-          '    android:gravity="center"' \
-          '    android:padding="24dp"' \
-          '    android:background="#121212">' \
-          '    <TextView' \
-          '        android:layout_width="wrap_content"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:text="INTERKOM STREET"' \
-          '        android:textColor="#FFFFFF"' \
-          '        android:textSize="26sp"' \
-          '        android:textStyle="bold"' \
-          '        android:layout_marginBottom="8dp" />' \
-          '    <TextView' \
-          '        android:id="@+id/tvStatus"' \
-          '        android:layout_width="wrap_content"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:text="STATUS: OFFLINE"' \
-          '        android:textColor="#FF5252"' \
-          '        android:textSize="18sp"' \
-          '        android:textStyle="bold"' \
-          '        android:layout_marginBottom="8dp" />' \
-          '    <TextView' \
-          '        android:id="@+id/tvAudioRoute"' \
-          '        android:layout_width="wrap_content"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:text="Audio: Speaker / Headset Kabel"' \
-          '        android:textColor="#BBBBBB"' \
-          '        android:textSize="14sp"' \
-          '        android:layout_marginBottom="28dp" />' \
-          '    <Button' \
-          '        android:id="@+id/btnToggle"' \
-          '        android:layout_width="match_parent"' \
-          '        android:layout_height="80dp"' \
-          '        android:text="NYALAKAN INTERKOM"' \
-          '        android:textSize="18sp"' \
-          '        android:textStyle="bold"' \
-          '        android:backgroundTint="#00C853"' \
-          '        android:textColor="#FFFFFF"' \
-          '        android:layout_marginBottom="20dp" />' \
-          '    <Switch' \
-          '        android:id="@+id/switchMute"' \
-          '        android:layout_width="wrap_content"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:text="MUTE MIKROFON SAYA   "' \
-          '        android:textColor="#FFFFFF"' \
-          '        android:textSize="16sp"' \
-          '        android:layout_marginBottom="24dp" />' \
-          '    <TextView' \
-          '        android:id="@+id/tvVoxLabel"' \
-          '        android:layout_width="match_parent"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:text="Filter Angin / VOX Threshold: 500"' \
-          '        android:textColor="#CCCCCC"' \
-          '        android:textSize="14sp"' \
-          '        android:layout_marginBottom="6dp" />' \
-          '    <SeekBar' \
-          '        android:id="@+id/seekVox"' \
-          '        android:layout_width="match_parent"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:max="2500"' \
-          '        android:progress="500"' \
-          '        android:layout_marginBottom="24dp" />' \
-          '    <TextView' \
-          '        android:layout_width="match_parent"' \
-          '        android:layout_height="wrap_content"' \
-          '        android:text="Mode Hands-Free (Tanpa Pencet Tombol):\n• 1 HP nyalakan Hotspot 2.4GHz (tanpa kuota).\n• HP lain (3-4 orang) konek ke Wi-Fi tersebut.\n• Geser Filter Angin ke kanan jika dipakai ngebut naik motor."' \
-          '        android:textColor="#888888"' \
-          '        android:textSize="13sp"' \
-          '        android:lineSpacingExtra="4dp" />' \
-          '</LinearLayout>' > app/src/main/res/layout/activity_main.xml
+          cp index.html app/src/main/assets/index.html
 
           python3 - << 'PY'
+          with open("app/src/main/AndroidManifest.xml", "w") as f:
+              f.write("""<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+              <uses-permission android:name="android.permission.BLUETOOTH" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+              <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@android:drawable/ic_btn_speak_now"
+                  android:label="INTERKOM STREET"
+                  android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
+
+                  <activity
+                      android:name="com.wfn.interkomstreet.MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.CATEGORY_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name="com.wfn.interkomstreet.IntercomService"
+                      android:enabled="true"
+                      android:exported="false"
+                      android:foregroundServiceType="microphone" />
+              </application>
+          </manifest>""")
+
           with open("app/src/main/java/com/wfn/interkomstreet/IntercomService.kt", "w") as f:
               f.write("""package com.wfn.interkomstreet
 
@@ -287,102 +216,88 @@ jobs:
               }
 
               override fun onBind(intent: Intent?): IBinder? = null
-          }
-          """)
+          }""")
 
           with open("app/src/main/java/com/wfn/interkomstreet/MainActivity.kt", "w") as f:
               f.write("""package com.wfn.interkomstreet
 
           import android.Manifest
+          import android.annotation.SuppressLint
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
-          import android.graphics.Color
           import android.media.AudioDeviceInfo
           import android.media.AudioManager
           import android.os.Build
           import android.os.Bundle
-          import android.widget.Button
-          import android.widget.SeekBar
-          import android.widget.Switch
-          import android.widget.TextView
+          import android.webkit.JavascriptInterface
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
           import androidx.appcompat.app.AppCompatActivity
           import androidx.core.app.ActivityCompat
           import androidx.core.content.ContextCompat
 
           class MainActivity : AppCompatActivity() {
-              private lateinit var tvStatus: TextView
-              private lateinit var tvAudioRoute: TextView
-              private lateinit var btnToggle: Button
-              private lateinit var switchMute: Switch
-              private lateinit var tvVoxLabel: TextView
-              private lateinit var seekVox: SeekBar
 
+              @SuppressLint("SetJavaScriptEnabled")
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-                  setContentView(R.layout.activity_main)
-
-                  tvStatus = findViewById(R.id.tvStatus)
-                  tvAudioRoute = findViewById(R.id.tvAudioRoute)
-                  btnToggle = findViewById(R.id.btnToggle)
-                  switchMute = findViewById(R.id.switchMute)
-                  tvVoxLabel = findViewById(R.id.tvVoxLabel)
-                  seekVox = findViewById(R.id.seekVox)
-
                   requestPermissionsIfNeeded()
-                  updateUI()
 
-                  btnToggle.setOnClickListener {
-                      if (!hasPermissions()) {
-                          requestPermissionsIfNeeded()
-                          return@setOnClickListener
-                      }
-                      val intent = Intent(this, IntercomService::class.java)
-                      if (IntercomService.isRunning) {
-                          stopService(intent)
-                          IntercomService.isRunning = false
-                      } else {
-                          ContextCompat.startForegroundService(this, intent)
-                          IntercomService.isRunning = true
-                      }
-                      updateUI()
-                  }
-
-                  switchMute.setOnCheckedChangeListener { _, isChecked ->
-                      IntercomService.isMuted = isChecked
-                  }
-
-                  seekVox.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                      override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                          val threshold = if (progress < 100) 100 else progress
-                          IntercomService.voxThreshold = threshold
-                          tvVoxLabel.text = "Filter Angin / VOX Threshold: $threshold"
-                      }
-                      override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                      override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-                  })
+                  val webView = WebView(this)
+                  webView.settings.javaScriptEnabled = true
+                  webView.settings.domStorageEnabled = true
+                  webView.webViewClient = WebViewClient()
+                  webView.addJavascriptInterface(IntercomBridge(), "Intercom")
+                  webView.loadUrl("file:///android_asset/index.html")
+                  setContentView(webView)
               }
 
-              private fun updateUI() {
-                  if (IntercomService.isRunning) {
-                      tvStatus.text = "STATUS: TERHUBUNG (LIVE)"
-                      tvStatus.setTextColor(Color.parseColor("#00E676"))
-                      btnToggle.text = "MATIKAN INTERKOM"
-                      btnToggle.setBackgroundColor(Color.parseColor("#D50000"))
-                  } else {
-                      tvStatus.text = "STATUS: OFFLINE"
-                      tvStatus.setTextColor(Color.parseColor("#FF5252"))
-                      btnToggle.text = "NYALAKAN INTERKOM"
-                      btnToggle.setBackgroundColor(Color.parseColor("#00C853"))
+              inner class IntercomBridge {
+                  @JavascriptInterface
+                  fun start() {
+                      if (!hasPermissions()) {
+                          runOnUiThread { requestPermissionsIfNeeded() }
+                          return
+                      }
+                      if (!IntercomService.isRunning) {
+                          val intent = Intent(this@MainActivity, IntercomService::class.java)
+                          ContextCompat.startForegroundService(this@MainActivity, intent)
+                          IntercomService.isRunning = true
+                      }
                   }
-                  val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                  val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                  val hasBt = devices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
-                  val hasWired = devices.any { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
-                  tvAudioRoute.text = when {
-                      hasBt -> "Audio: Headset Bluetooth Terdeteksi"
-                      hasWired -> "Audio: Headset Kabel Terdeteksi"
-                      else -> "Audio: Speaker / Mic HP Bawaan"
+
+                  @JavascriptInterface
+                  fun stop() {
+                      val intent = Intent(this@MainActivity, IntercomService::class.java)
+                      stopService(intent)
+                      IntercomService.isRunning = false
+                  }
+
+                  @JavascriptInterface
+                  fun isRunning(): Boolean = IntercomService.isRunning
+
+                  @JavascriptInterface
+                  fun setMute(mute: Boolean) {
+                      IntercomService.isMuted = mute
+                  }
+
+                  @JavascriptInterface
+                  fun setVox(value: Int) {
+                      IntercomService.voxThreshold = value
+                  }
+
+                  @JavascriptInterface
+                  fun getAudioRoute(): String {
+                      val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                      val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                      val hasBt = devices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+                      val hasWired = devices.any { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+                      return when {
+                          hasBt -> "Audio: Headset Bluetooth Terdeteksi"
+                          hasWired -> "Audio: Headset Kabel Terdeteksi"
+                          else -> "Audio: Speaker / Mic HP Bawaan"
+                      }
                   }
               }
 
@@ -400,13 +315,7 @@ jobs:
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) perms.add(Manifest.permission.POST_NOTIFICATIONS)
                   ActivityCompat.requestPermissions(this, perms.toTypedArray(), 101)
               }
-
-              override fun onResume() {
-                  super.onResume()
-                  updateUI()
-              }
-          }
-          """)
+          }""")
           PY
 
       - name: Set up JDK 17
