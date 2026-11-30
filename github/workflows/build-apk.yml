@@ -18,16 +18,31 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Prepare Permanent Keystore
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          else
+            keytool -genkeypair -v -keystore release.keystore -alias wadirect -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass wadirect123 -keypass wadirect123 \
+              -dname "CN=Wahyu Firman Nugraha, O=WFN, L=Tangerang, S=Banten, C=ID"
+          fi
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.5'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'wadirect123' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'wadirect' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'wadirect123' }}
+        run: gradle assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: INTERKOM-STREET-v1
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: INTERKOM-STREET-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
