@@ -16,8 +16,10 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@android:drawable/ic_btn_speak_now"
+        android:roundIcon="@android:drawable/ic_btn_speak_now"
         android:label="INTERKOM STREET"
-        android:theme="@style/Theme.MaterialComponents.DayNight.DarkActionBar">
+        android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
 
         <activity
             android:name=".MainActivity"
