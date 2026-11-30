@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="24dp"
+    android:background="#121212">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="INTERKOM STREET"
+        android:textColor="#FFFFFF"
+        android:textSize="26sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.08"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="STATUS: OFFLINE"
+        android:textColor="#FF5252"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/tvAudioRoute"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Audio: Speaker / Headset Kabel"
+        android:textColor="#BBBBBB"
+        android:textSize="14sp"
+        android:layout_marginBottom="28dp" />
+
+    <Button
+        android:id="@+id/btnToggle"
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:text="NYALAKAN INTERKOM"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:backgroundTint="#00C853"
+        android:textColor="#FFFFFF"
+        android:layout_marginBottom="20dp" />
+
+    <Switch
+        android:id="@+id/switchMute"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="MUTE MIKROFON SAYA   "
+        android:textColor="#FFFFFF"
+        android:textSize="16sp"
+        android:layout_marginBottom="24dp" />
+
+    <TextView
+        android:id="@+id/tvVoxLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Filter Angin / VOX Threshold: 500"
+        android:textColor="#CCCCCC"
+        android:textSize="14sp"
+        android:layout_marginBottom="6dp" />
+
+    <SeekBar
+        android:id="@+id/seekVox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="2500"
+        android:progress="500"
+        android:layout_marginBottom="24dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Mode Hands-Free (Tanpa Pencet Tombol):\n• 1 HP nyalakan Hotspot 2.4GHz (tanpa kuota).\n• HP lain (3-4 orang) konek ke Wi-Fi tersebut.\n• Geser Filter Angin ke kanan jika dipakai ngebut naik motor."
+        android:textColor="#888888"
+        android:textSize="13sp"
+        android:lineSpacingExtra="4dp" />
+
+</LinearLayout>
