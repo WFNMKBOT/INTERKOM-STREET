@@ -14,6 +14,61 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Auto-Fix Project Structure & Launcher
+        run: |
+          mkdir -p app/src/main/java/com/wfn/interkomstreet
+          mkdir -p app/src/main/res/layout
+
+          # Pindahkan jika file masih nyasar di folder lain
+          find . -name "MainActivity.kt" -not -path "./app/src/main/java/com/wfn/interkomstreet/*" -exec mv {} app/src/main/java/com/wfn/interkomstreet/MainActivity.kt \;
+          find . -name "IntercomService.kt" -not -path "./app/src/main/java/com/wfn/interkomstreet/*" -exec mv {} app/src/main/java/com/wfn/interkomstreet/IntercomService.kt \;
+          find . -name "activity_main.xml" -not -path "./app/src/main/res/layout/*" -exec mv {} app/src/main/res/layout/activity_main.xml \;
+
+          # Pastikan package name di Kotlin benar
+          sed -i 's/package com.wfn.intercom$/package com.wfn.interkomstreet/g' app/src/main/java/com/wfn/interkomstreet/*.kt
+
+          # Tulis ulang AndroidManifest.xml yang valid dengan LAUNCHER ikon
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+              <uses-permission android:name="android.permission.BLUETOOTH" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+              <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@android:drawable/ic_btn_speak_now"
+                  android:label="INTERKOM STREET"
+                  android:theme="@style/Theme.MaterialComponents.DayNight.DarkActionBar">
+
+                  <activity
+                      android:name="com.wfn.interkomstreet.MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.CATEGORY_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name="com.wfn.interkomstreet.IntercomService"
+                      android:enabled="true"
+                      android:exported="false"
+                      android:foregroundServiceType="microphone" />
+              </application>
+          </manifest>
+          EOF
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
